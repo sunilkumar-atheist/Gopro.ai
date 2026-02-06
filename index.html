@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini AI Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <script>
+        // --- RELOAD PREVENTION & CORE LOGIC ---
+        let API_KEY = localStorage.getItem('g_key') || '';
+        let MODEL = localStorage.getItem('g_model') || 'deepseek/deepseek-r1:free';
+        let CHATS = JSON.parse(localStorage.getItem('g_chats') || '[]');
+        let CURRENT_ID = null;
+
+        // 1. Settings Toggle (FIXED: No Reload)
+        function openSettings(e) {
+            if(e) e.preventDefault();
+            document.getElementById('set-modal').style.display = 'flex';
+        }
+        function closeSettings() {
+            document.getElementById('set-modal').style.display = 'none';
+        }
+
+        // 2. Sidebar Toggle
+        function toggleMenu() {
+            const side = document.getElementById('sidebar');
+            side.style.transform = side.style.transform === 'translateX(0px)' ? 'translateX(-100%)' : 'translateX(0px)';
+        }
+
+        // 3. Save Settings
+        function saveConfig() {
+            API_KEY = document.getElementById('inp-key').value.trim();
+            MODEL = document.getElementById('inp-mod').value.trim();
+            localStorage.setItem('g_key', API_KEY);
+            localStorage.setItem('g_model', MODEL);
+            closeSettings();
+            alert("Settings Saved!");
+        }
+
+        // 4. Send Message (FIXED: Manual Trigger)
+        async function sendMessage(e) {
+            if(e) e.preventDefault(); // Sabse important line: reload rokne ke liye
+            
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if(!text) return;
+            if(!API_KEY) { alert("Pehle Settings mein API Key daalein!"); openSettings(); return; }
+
+            // UI Update
+            document.getElementById('welcome-screen').style.display = 'none';
+            appendUI('user', text);
+            input.value = '';
+
+            // API Call
+            try {
+                const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${API_KEY}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        model: MODEL,
+                        messages: [{role: "user", content: text}]
+                    })
+                });
+                const data = await res.json();
+                const reply = data.choices[0].message.content;
+                appendUI('ai', reply);
+            } catch (err) {
+                appendUI('ai', "Error: Check Internet or API Key.");
+            }
+        }
+
+        function appendUI(role, text) {
+            const box = document.getElementById('chat-display');
+            const div = document.createElement('div');
+            div.className = `p-4 my-2 rounded-xl max-w-[90%] ${role==='user'?'bg-blue-600 text-white self-end ml-auto':'bg-gray-200 text-black self-start'}`;
+            div.innerHTML = role === 'ai' ? marked.parse(text) : text;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function resetEverything() {
+            if(confirm("Saara data clear karein?")) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+    </script>
+
+    <style>
+        body { overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
+        #sidebar { transition: transform 0.3s ease; transform: translateX(-100%); }
+        .modal { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+    <div id="set-modal" class="modal fixed inset-0 bg-black/50 z-[100] items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-2xl w-full max-w-sm shadow-2xl">
+            <h2 class="text-xl font-bold mb-4">⚙️ Settings</h2>
+            <input id="inp-key" type="password" placeholder="API Key" class="w-full p-3 border rounded-lg mb-3">
+            <input id="inp-mod" type="text" placeholder="Model (Default: deepseek)" class="w-full p-3 border rounded-lg mb-4" value="deepseek/deepseek-r1:free">
+            <button onclick="saveConfig()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold">Save & Connect</button>
+            <button onclick="closeSettings()" class="w-full mt-2 text-gray-500">Close</button>
+            <button onclick="resetEverything()" class="w-full mt-8 text-red-500 text-xs uppercase">🔴 Reset All Data</button>
+        </div>
+    </div>
+
+    <header class="h-16 bg-white border-b flex items-center justify-between px-4 z-50 shrink-0">
+        <div class="flex items-center gap-3">
+            <button onclick="toggleMenu()" class="text-2xl">☰</button>
+            <span class="font-bold text-blue-600 text-lg">Gemini Pro</span>
+        </div>
+        <button onclick="openSettings()" class="p-2 text-2xl">⋮</button>
+    </header>
+
+    <div id="sidebar" class="fixed inset-y-0 left-0 w-64 bg-white border-r z-[60] p-4 flex flex-col">
+        <button onclick="location.reload()" class="w-full py-3 bg-blue-50 text-blue-600 rounded-lg font-bold">+ New Chat</button>
+        <div class="mt-4 text-gray-400 text-sm">History will appear here</div>
+        <button onclick="toggleMenu()" class="mt-auto py-2 text-gray-400">← Close Menu</button>
+    </div>
+
+    <main class="flex-1 overflow-y-auto p-4 flex flex-col" id="chat-display">
+        <div id="welcome-screen" class="m-auto text-center opacity-50">
+            <div class="text-6xl mb-2">🤖</div>
+            <p class="font-bold">Ready to Chat</p>
+            <p class="text-sm">Click ⋮ to add your API Key first.</p>
+        </div>
+    </main>
+
+    <div class="p-3 bg-white border-t shrink-0">
+        <form onsubmit="sendMessage(event)" class="flex items-center gap-2 max-w-3xl mx-auto bg-gray-100 p-2 rounded-3xl">
+            <button type="button" onclick="alert('Files enabled after API key connect')" class="p-2 text-gray-500">📎</button>
+            <input id="user-input" type="text" placeholder="Type message..." class="flex-1 bg-transparent border-none outline-none px-2 py-2 text-base">
+            <button type="submit" class="bg-blue-600 text-white p-3 rounded-full shadow-md">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+        </form>
+    </div>
+
+    <script>
+        // Load existing keys into inputs
+        document.getElementById('inp-key').value = API_KEY;
+        document.getElementById('inp-mod').value = MODEL;
+    </script>
+</body>
+</html>
